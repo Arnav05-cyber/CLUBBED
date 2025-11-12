@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                       Int                     @id @default(autoincrement())
+  name                     String 
+  email                    String                  @unique
+  collegeId                String                  @unique
+  password                 String
+  role                     UserRole                @default(STUDENT)
+  isActive                 Boolean                 @default(true)
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+  clubs                    Membership[]
+  createdClubs             Club[]
+  posts                    Post[]
+  clubRequests             ClubRequest[]
+  reviewedRequests         ClubRequest[]           @relation("ReviewedRequests")
+  deletionRequests         ClubDeletionRequest[]
+  reviewedDeletionRequests ClubDeletionRequest[]   @relation("ReviewedDeletionRequests")
+  enrollmentRequests       EnrollmentRequest[]
+  reviewedEnrollments      EnrollmentRequest[]     @relation("ReviewedEnrollments")
+}
+
+model Club {
+  id                    Int                @id @default(autoincrement())
+  name                  String
+  description           String?
+  logoUrl               String?
+  createdAt             DateTime           @default(now())
+  approved              Boolean            @default(false)
+  enrollmentOpen        Boolean            @default(false)
+  subscriptionStatus    SubscriptionStatus @default(INACTIVE)
+  subscriptionStartDate DateTime?
+  subscriptionEndDate   DateTime?
+  createdBy             Int?
+  creator               User?              @relation(fields: [createdBy], references: [id])
+  memberships           Membership[]
+  events                Event[]
+  meetings              Meeting[]
+  posts                 Post[]
+  payments              Payment[]
+  enrollmentRequests    EnrollmentRequest[]
+}
+
+model ClubRequest {
+  id          Int            @id @default(autoincrement())
+  name        String
+  description String?
+  logoUrl     String?
+  status      RequestStatus  @default(PENDING)
+  createdAt   DateTime       @default(now())
+  requestedBy Int
+  requester   User           @relation(fields: [requestedBy], references: [id])
+  reviewedBy  Int?
+  reviewer    User?          @relation("ReviewedRequests", fields: [reviewedBy], references: [id])
+  reviewedAt  DateTime?
+}
+
+model ClubDeletionRequest {
+  id          Int            @id @default(autoincrement())
+  clubId      Int
+  clubName    String
+  reason      String?
+  status      RequestStatus  @default(PENDING)
+  createdAt   DateTime       @default(now())
+  requestedBy Int
+  requester   User           @relation(fields: [requestedBy], references: [id])
+  reviewedBy  Int?
+  reviewer    User?          @relation("ReviewedDeletionRequests", fields: [reviewedBy], references: [id])
+  reviewedAt  DateTime?
+}
+
+model Membership {
+  id                Int      @id @default(autoincrement())
+  user              User     @relation(fields: [userId], references: [id])
+  userId            Int
+  club              Club     @relation(fields: [clubId], references: [id])
+  clubId            Int
+  role              ClubRole @default(MEMBER)
+  canUpdateClub     Boolean  @default(false)
+  canManageEvents   Boolean  @default(false)
+  canManagePosts    Boolean  @default(false)
+  canReviewEnrollments Boolean @default(false)
+}
+
+model Meeting {
+  id          Int      @id @default(autoincrement())
+  topic       String
+  description String?
+  date        DateTime
+  location    String?
+  club        Club     @relation(fields: [clubId], references: [id])
+  clubId      Int
+}
+
+model Post {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String?
+  mediaUrls Json?
+  createdAt DateTime @default(now())
+  clubId    Int
+  club      Club     @relation(fields: [clubId], references: [id])
+  authorId  Int
+  author    User     @relation(fields: [authorId], references: [id])
+}
+
+model Event {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  date        DateTime
+  clubId      Int
+  club        Club     @relation(fields: [clubId], references: [id])
+  mediaUrls   Json?
+}
+
+model Payment {
+  id              Int           @id @default(autoincrement())
+  amount          Float
+  currency        String        @default("USD")
+  status          PaymentStatus @default(PENDING)
+  paymentMethod   String?
+  transactionId   String?       @unique
+  createdAt       DateTime      @default(now())
+  paidAt          DateTime?
+  clubId          Int
+  club            Club          @relation(fields: [clubId], references: [id])
+  subscriptionMonth DateTime
+}
+
+model EnrollmentRequest {
+  id          Int              @id @default(autoincrement())
+  formData    Json
+  status      EnrollmentStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  reviewedAt  DateTime?
+  userId      Int
+  user        User             @relation(fields: [userId], references: [id])
+  clubId      Int
+  club        Club             @relation(fields: [clubId], references: [id])
+  reviewedBy  Int?
+  reviewer    User?            @relation("ReviewedEnrollments", fields: [reviewedBy], references: [id])
+}
+
+enum ClubRole {
+  PRESIDENT
+  VICE_PRESIDENT
+  SECRETARY
+  TREASURER
+  MEMBER
+}
+
+enum UserRole {
+  ADMIN
+  STUDENT
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INACTIVE
+  EXPIRED
+  PENDING_PAYMENT
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum EnrollmentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
