@@ -402,6 +402,7 @@ export const getAllUsers = async (req, res) => {
 export const getUserProfile = async (req, res) => {
     try {
         const userId = parseInt(req.params.userId);
+        const viewerId = req.user?.id; // Optional - can be undefined if not authenticated
 
         const user = await prisma.user.findUnique({
             where: { id: userId },
@@ -419,15 +420,47 @@ export const getUserProfile = async (req, res) => {
                             select: {
                                 id: true,
                                 name: true,
-                                logoUrl: true
+                                description: true,
+                                logoUrl: true,
+                                subscriptionStatus: true
                             }
                         }
                     }
                 },
+                createdClubs: {
+                    select: {
+                        id: true,
+                        name: true,
+                        logoUrl: true,
+                        createdAt: true,
+                        subscriptionStatus: true,
+                        _count: {
+                            select: {
+                                memberships: true
+                            }
+                        }
+                    }
+                },
+                posts: {
+                    select: {
+                        id: true,
+                        title: true,
+                        createdAt: true,
+                        club: {
+                            select: {
+                                id: true,
+                                name: true
+                            }
+                        }
+                    },
+                    orderBy: { createdAt: 'desc' },
+                    take: 10
+                },
                 _count: {
                     select: {
                         posts: true,
-                        createdClubs: true
+                        createdClubs: true,
+                        clubs: true
                     }
                 }
             }
@@ -441,7 +474,55 @@ export const getUserProfile = async (req, res) => {
             return res.status(403).json({ error: "This account is deactivated" });
         }
 
-        res.json(user);
+        // Format clubs with positions
+        const clubMemberships = user.clubs.map(membership => ({
+            clubId: membership.club.id,
+            clubName: membership.club.name,
+            clubLogo: membership.club.logoUrl,
+            clubDescription: membership.club.description,
+            position: membership.role,
+            permissions: {
+                canUpdateClub: membership.canUpdateClub,
+                canManageEvents: membership.canManageEvents,
+                canManagePosts: membership.canManagePosts,
+                canReviewEnrollments: membership.canReviewEnrollments
+            },
+            subscriptionStatus: membership.club.subscriptionStatus
+        }));
+
+        // Check if viewer is viewing their own profile
+        const isOwnProfile = viewerId === userId;
+
+        const profileData = {
+            id: user.id,
+            name: user.name,
+            collegeId: user.collegeId,
+            role: user.role,
+            createdAt: user.createdAt,
+            isOwnProfile: isOwnProfile,
+            stats: {
+                totalClubs: user._count.clubs,
+                totalPosts: user._count.posts,
+                clubsCreated: user._count.createdClubs
+            },
+            clubMemberships: clubMemberships,
+            createdClubs: user.createdClubs.map(club => ({
+                id: club.id,
+                name: club.name,
+                logoUrl: club.logoUrl,
+                createdAt: club.createdAt,
+                subscriptionStatus: club.subscriptionStatus,
+                totalMembers: club._count.memberships
+            })),
+            recentPosts: user.posts
+        };
+
+        // Include email only if viewing own profile
+        if (isOwnProfile) {
+            profileData.email = user.email;
+        }
+
+        res.json(profileData);
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
